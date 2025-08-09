@@ -679,7 +679,7 @@ class TC_GAME_API Spell
 
         // spell execution log
         void InitEffectExecuteData(uint8 effIndex);
-        void AssertEffectExecuteData() const;
+        void CheckEffectExecuteData();
 
         // Scripting system
         void LoadScripts();

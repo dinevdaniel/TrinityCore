@@ -626,8 +626,8 @@ Spell::~Spell()
 
     delete m_spellValue;
 
-    // missing cleanup somewhere, mem leaks so let's crash
-    AssertEffectExecuteData();
+    // fix: Check instead of crash to prevent server instability
+    CheckEffectExecuteData();
 }
 
 void Spell::InitExplicitTargets(SpellCastTargets const& targets)
@@ -5177,7 +5177,13 @@ void Spell::TakeReagents()
             for (int s = 0; s < MAX_ITEM_PROTO_SPELLS; ++s)
             {
                 // CastItem will be used up and does not count as reagent
-                int32 charges = ASSERT_NOTNULL(m_CastItem)->GetSpellCharges(s);
+                // Safety check: Ensure CastItem exists before accessing charges
+                if (!m_CastItem)
+                {
+                    TC_LOG_ERROR("spells", "Spell::CheckReagents: CastItem is null for spell {} when checking charges", m_spellInfo->Id);
+                    break;
+                }
+                int32 charges = m_CastItem->GetSpellCharges(s);
                 if (castItemTemplate->Spells[s].SpellCharges < 0 && abs(charges) < 2)
                 {
                     ++itemcount;
@@ -7734,8 +7740,9 @@ SpellEvent::~SpellEvent()
     {
         TC_LOG_ERROR("spells", "~SpellEvent: {} {} tried to delete non-deletable spell {}. Was not deleted, causes memory leak.",
             (m_Spell->GetCaster()->GetTypeId() == TYPEID_PLAYER ? "Player" : "Creature"), m_Spell->GetCaster()->GetGUID().ToString(), m_Spell->m_spellInfo->Id);
-        ABORT();
+        return;
     }
+    delete m_Spell;
 }
 
 bool SpellEvent::Execute(uint64 e_time, uint32 p_time)
@@ -8099,7 +8106,7 @@ void Spell::SetSpellValue(SpellValueMod mod, int32 value)
 
 void Spell::PrepareTargetProcessing()
 {
-    AssertEffectExecuteData();
+    CheckEffectExecuteData();
 }
 
 void Spell::FinishTargetProcessing()
@@ -8124,10 +8131,15 @@ void Spell::InitEffectExecuteData(uint8 effIndex)
     }
 }
 
-void Spell::AssertEffectExecuteData() const
+void Spell::CheckEffectExecuteData()
 {
     for (uint8 i = 0; i < MAX_SPELL_EFFECTS; ++i)
-        ASSERT(!m_effectExecuteData[i]);
+        if (m_effectExecuteData[i])
+        {
+            TC_LOG_ERROR("spells", "Spell::CheckEffectExecuteData: Effect {} execute data not cleaned up for spell {}", i, m_spellInfo->Id);
+            delete m_effectExecuteData[i];
+            m_effectExecuteData[i] = nullptr;
+        }
 }
 
 void Spell::LoadScripts()
