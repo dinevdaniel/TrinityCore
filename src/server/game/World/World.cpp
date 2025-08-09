@@ -180,7 +180,10 @@ World::~World()
     VMAP::VMapFactory::clear();
     MMAP::MMapFactory::clear();
 
-    /// @todo free addSessQueue
+    // Clear session queue to prevent memory leaks
+    WorldSession* sess = nullptr;
+    while (addSessQueue.next(sess))
+        delete sess;
 }
 
 World* World::instance()
@@ -300,9 +303,13 @@ WorldSession* World::FindSession(uint32 id) const
     SessionMap::const_iterator itr = m_sessions.find(id);
 
     if (itr != m_sessions.end())
-        return itr->second;                                 // also can return nullptr for kicked session
-    else
-        return nullptr;
+    {
+        WorldSession* session = itr->second;
+        // Additional validation: ensure session is valid and not marked for deletion
+        if (session && !session->IsOffline())
+            return session;
+    }
+    return nullptr;
 }
 
 /// Remove a given session
@@ -319,6 +326,8 @@ bool World::RemoveSession(uint32 id)
         RemoveQueuedPlayer(itr->second);
 
         delete itr->second;
+        // Critical: Remove from map to prevent dangling pointers
+        m_sessions.erase(itr);
     }
 
     return true;
@@ -332,6 +341,14 @@ void World::AddSession(WorldSession* s)
 void World::AddSession_(WorldSession* s)
 {
     ASSERT(s);
+
+    // Validate socket state before proceeding and reduce race condition impact
+    if (!s->GetSocket() || s->GetSocket()->IsClosed() || s->IsOffline())
+    {
+        TC_LOG_ERROR("network", "World::AddSession_ - Session validation failed for account {} (socket or session state invalid)", s->GetAccountId());
+        delete s;
+        return;
+    }
 
     //NOTE - Still there is race condition in WorldSession* being used in the Sockets
 
@@ -383,7 +400,8 @@ bool World::HasRecentlyDisconnected(WorldSession* session)
     {
         for (DisconnectMap::iterator i = m_disconnects.begin(); i != m_disconnects.end();)
         {
-            if (difftime(i->second, GameTime::GetGameTime()) < tolerance)
+            // Fix: Correct time calculation - check if disconnect time is within tolerance
+            if (difftime(GameTime::GetGameTime(), i->second) < tolerance)
             {
                 if (i->first == session->GetAccountId())
                     return true;
@@ -394,7 +412,7 @@ bool World::HasRecentlyDisconnected(WorldSession* session)
         }
     }
     return false;
- }
+}
 
 int32 World::GetQueuePos(WorldSession* sess)
 {
