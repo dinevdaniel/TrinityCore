@@ -5845,6 +5845,10 @@ bool Unit::Attack(Unit* victim, bool meleeAttack)
     if (!IsAlive() || !victim->IsInWorld() || !victim->IsAlive())
         return false;
 
+    // check map and phase validity
+    if (!IsInMap(victim) || !InSamePhase(victim))
+        return false;
+
     // player cannot attack in mount state
     if (GetTypeId() == TYPEID_PLAYER && IsMounted())
         return false;
