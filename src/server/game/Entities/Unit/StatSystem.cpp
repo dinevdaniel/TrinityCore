@@ -905,6 +905,14 @@ void Player::CalculateMinMaxDamage(WeaponAttackType attType, bool normalized, fl
     minDamage = ((weaponMinDamage + baseValue) * basePct + totalValue) * totalPct;
     maxDamage = ((weaponMaxDamage + baseValue) * basePct + totalValue) * totalPct;
 
+    // crashfix: casting negative to uint => min > max => assertion in urand
+    if (minDamage < 0.0f || minDamage > 1000000000.0f)
+        minDamage = 0.0f;
+    if (maxDamage < 0.0f || maxDamage > 1000000000.0f)
+        maxDamage = 0.0f;
+    if (minDamage > maxDamage)
+        std::swap(minDamage, maxDamage);
+
     if (attType == BASE_ATTACK)
         TC_LOG_DEBUG("damagetypes", "INDEX {} CalculateMinMaxDamage normalized: {}, minDamage: {}, maxDamage: {}", damageIndex, normalized, minDamage, maxDamage);
 }
@@ -1617,6 +1625,14 @@ void Creature::CalculateMinMaxDamage(WeaponAttackType attType, bool normalized, 
 
     minDamage = ((weaponMinDamage + baseValue) * dmgMultiplier * basePct + totalValue) * totalPct;
     maxDamage = ((weaponMaxDamage + baseValue) * dmgMultiplier * basePct + totalValue) * totalPct;
+
+    // crashfix: casting negative to uint => min > max => assertion in urand
+    if (minDamage < 0.0f || minDamage > 1000000000.0f)
+        minDamage = 0.0f;
+    if (maxDamage < 0.0f || maxDamage > 1000000000.0f)
+        maxDamage = 0.0f;
+    if (minDamage > maxDamage)
+        minDamage = maxDamage;
 }
 
 /*#######################################
